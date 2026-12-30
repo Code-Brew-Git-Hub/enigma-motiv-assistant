@@ -1,176 +1,52 @@
-# EnigmaHack
+# EnigmaHack · Motiv subscriber support assistant
 
-[Демо и условия приёмки](docs/demo.md) · [Ролик WebView (43 с)](docs/media/webview-simulator.mp4) · [Защитное слово](docs/defense.md) · [Протоколы проверок](docs/evidence/README.md)
+**English** · [Русский](README.ru.md) · [WebView demo, 43 s](docs/media/webview-simulator.mp4) · [Architecture (RU)](docs/architecture.md) · [Test evidence (RU)](docs/evidence/README.md)
 
-Для технической проверки существующего WebView на телефоне в локальной сети
-подготовлен [кандидат мобильного входа](docs/mobile-entry-candidate.md):
-`python backend/scripts/run_mobile_demo.py` собирает клиент и запускает
-его вместе с API. Режим строго simulator/mock; выбор мобильной оболочки
-и приёмка на устройстве ещё открыты.
+[Code&Brew](https://github.com/Code-Brew-Git-Hub) built this prototype for EnigmaHack. The assistant answers questions about balances and charges, investigates connectivity problems and can hand a conversation over to a human agent. The chat is designed for an in-app WebView.
 
-## Запуск прототипа через Docker Compose
+## One question, different answers
 
-Из корня чистого клона запустите `docker compose up --build` и откройте
-учебный WebView. FastAPI отдаёт сборку и `/api/chat` с одного адреса.
-Compose использует имитатор биллинга и заглушку модели. Для стенда
-используйте отдельную настройку из раздела ниже.
+Send **«Не работает интернет»** (“My internet isn’t working”) in two demo sessions. With a ₽350 subscription and a ₽300 balance, the case rules give a **₽50.01** top-up. With ₽310 on the account, the amount drops to **₽40.01**. When the billing status is missing, the assistant explains the gap without suggesting a payment.
 
-| Учебная сессия | Откройте | Отправьте | Ожидается |
-|---|---|---|---|
-| Причина №3 | [Статус 3](http://127.0.0.1:8000/#token=demo-diag-status-3) | Не работает интернет | 50,01 ₽ |
-| Изменённый баланс | [Баланс 310 ₽](http://127.0.0.1:8000/#token=demo-diag-balance-310) | Не работает интернет | 40,01 ₽ |
-| Неизвестный статус | [Статус отсутствует](http://127.0.0.1:8000/#token=demo-diag-status-null) | Не работает интернет | Объяснение без суммы и кнопки пополнения |
-| Баланс A/B | [Сессия A](http://127.0.0.1:8000/#token=demo-a) или [сессия B](http://127.0.0.1:8000/#token=demo-b) | Сколько денег осталось? | 0 ₽ или 300 ₽ |
+The model identifies the intent and extracts request parameters. The FastAPI backend checks the session and uses billing data to calculate the answer. The React client displays a result card or asks for clarification. For example, “How much do I have left?” could mean either money or mobile data.
 
-Каждую ссылку открывайте новой навигацией, чтобы WebView заново прочитал
-учебный токен. Команда `docker compose logs app` показывает
-`billing_snapshot_read` и `diagnosis_calculated` с тем же `turn_id`,
-что и в потоке NDJSON. Для остановки используйте `docker compose down`.
-Если порт 8000 занят, задайте `ENIGMA_PORT` и замените порт в ссылках.
+## Evaluation
 
-В режиме учебного стенда чат умеет искать условия роуминга и настройки APN
-в справочнике Мотива. При диагностике доступны предложения из каталога
-текущего профиля. [Сценарии проверки стенда](docs/demo.md#что-проверять-при-интеграции)
+The [team’s evaluation](docs/defense.md) at revision `57ce373` reported **99.31% macro-F1** for single-intent classification. Routing matched the expected path in 78 of 85 single-intent cases and 3 of 6 mixed-intent cases. Classification and routing were measured separately.
 
-## GigaChat
+## Code&Brew contributors
 
-Для реальной модели задайте в локальном `.env` `MODEL_PROVIDER=gigachat`,
-`GIGACHAT_CREDENTIALS` (Authorization Key из кабинета), `GIGACHAT_SCOPE` и
-`GIGACHAT_MODEL=GigaChat-3-Ultra`. Ключи остаются на сервере.
-Настройка TLS, проверка и ограничения описаны в [docs/gigachat.md](docs/gigachat.md).
-Для автономных проверок используйте `MODEL_PROVIDER=mock`.
+[Dmitry Maksim](https://github.com/trydov1k) · [Dmitry Aksenov](https://github.com/MATFIX-coder) · [Alexander Zolotukhin](https://github.com/Alexandr2807) · [Alexey Eremin](https://github.com/Alexey-Eremin-lalala)
 
-## Локальная стыковка WebView и сервера
+## Run the demo
 
-Нужен Python 3.11 или новее. Из корня репозитория активируйте локальное
-виртуальное окружение и выполните:
+From a clean checkout with Docker Compose installed, run
+
+```sh
+docker compose up --build
+```
+
+By default the app uses a billing simulator and a mock model. No live credentials are needed. Open each session in a fresh tab and send the Russian message above.
+
+| Demo session | Expected result |
+| --- | --- |
+| [Initial balance](http://127.0.0.1:8000/#token=demo-diag-status-3) | ₽50.01 |
+| [Changed balance](http://127.0.0.1:8000/#token=demo-diag-balance-310) | ₽40.01 |
+| [Missing status](http://127.0.0.1:8000/#token=demo-diag-status-null) | No amount or payment button |
+
+Use `docker compose logs app` to inspect events by `turn_id`. Stop with `docker compose down`. If port 8000 is occupied, set `ENIGMA_PORT` and update the links accordingly.
+
+## Local checks
+
+With Python 3.11 or later in a virtual environment, run from the project root.
 
 ```sh
 python -m pip install -e "./backend[test]"
-python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+python -m pytest backend/tests eval
 ```
 
-Для запроса используйте `POST http://127.0.0.1:8000/api/chat` с
-`Content-Type: application/json` и телом `{"text":"скока денег осталось"}`.
-Отдельно запущенный фронт может проксировать `/api` на этот адрес.
+For the WebView, run `npm test` from [web](web/). See [package.json](web/package.json) for build scripts.
 
-| Тестовый заголовок | Результат |
-|---|---|
-| `Authorization: Bearer demo-a` | `0` копеек |
-| `Authorization: Bearer demo-b` | `30000` копеек |
-| `Authorization: Bearer demo-missing` | `null`, значение недоступно |
-| Без заголовка или с неизвестным токеном | HTTP 401 с JSON до открытия потока |
+## Technical guides in Russian
 
-Успешное чтение отдаёт NDJSON с событиями `accepted`, `progress` и `result`.
-Каждое событие содержит общий `turn_id` и номер `seq`. По `turn_id` можно найти
-запись чтения в журнале Uvicorn. Токены и текст обращения в запись не входят.
-
-Сервер проверяет сессию до вызова `route_text()`. Если маршрут
-`self / read_balance`, адаптер читает баланс абонента из проверенной сессии.
-Для `self / diagnose_internet` адаптер читает снимок абонента из той же сессии,
-затем сервер вычисляет результат через `diagnose_internet()`. Для `clarify`
-сервер возвращает вопрос маршрутизатора. Сценарии чтения остатка пакета,
-выбора списания и учебной передачи описаны в [инструкции демо](docs/demo.md).
-
-Данные биллинга синтетические. По умолчанию разбор проходит через
-`route_text()` с локальной HTTP-заглушкой модели для нескольких тестовых фраз.
-Для обращения к настроенному OpenAI-совместимому API перед запуском задайте
-в окружении `MODEL_BASE_URL` (базовый URL API), `MODEL_NAME` и при необходимости
-`MODEL_API_KEY`. Имена указаны в `.env.example`. В строке журнала чтения
-`routing=mock` отмечает заглушку, `routing=configured` — настроенное подключение.
-Токен абонента передаётся только в API нашего сервера.
-
-### Вычисляемая диагностика КТ-02
-
-Отправьте `{"text":"Не работает интернет"}` на тот же `POST /api/chat`.
-Выбор снимка зависит от тестовой сессии.
-
-| Тестовый заголовок | Результат |
-|---|---|
-| `Authorization: Bearer demo-diag-status-3` | Абонплата не списалась, причина 3, `top_up_kopecks: 5001` и инструкция про авиарежим. |
-| `Authorization: Bearer demo-diag-balance-310` | В снимке изменился только баланс, с 30000 до 31000 копеек. Причина 3, `top_up_kopecks: 4001`. |
-| `Authorization: Bearer demo-diag-status-null` | Причина пока не определена, `reason: null`, `top_up_kopecks: null` и объяснение про неизвестный статус. |
-
-Шумная реплика «Привет, инет с утра не грузит!» проходит тот же маршрут.
-Сервер возвращает `accepted`, `progress` и `result` с `mode: "simulator"`.
-Поле `diagnosis` содержит `reason`, `checked_facts`, `top_up_kopecks`,
-`next_step` и `missing_fact` из `DiagnosisResult`, включая явные `null`.
-`turn_id` остаётся на уровне события. В `cards` по-прежнему приходит карточка
-`type: "diagnosis"` с готовыми `title` и `next_step_text`. При
-`top_up_kopecks: null` сумму и кнопку пополнения скрываем. `decision: "handoff"`
-указывает маршрут и не означает, что запрос уже передан оператору.
-
-Результат вычисляется по снимку учебной сессии. По `turn_id` ищите
-`event=billing_snapshot_read` и `event=diagnosis_calculated` в журнале Uvicorn.
-Для штатного прогона КТ-02 оставьте переменные модели пустыми, чтобы
-использовать локальную заглушку. Ни оплата, ни передача, ни SMS в этом
-сценарии не вызываются.
-
-После установки backend с набором `[test]` запустите
-`python -m pytest backend/tests eval` из корня. Тесты WebView запускаются
-командой `npm --prefix web test`.
-
-### Чтение живого стенда
-
-Для запуска того же API с профилем стенда в PowerShell:
-
-```powershell
-$env:BILLING_MODE='stand'
-python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
-```
-
-В Authorization передавайте Bearer-токен учебного абонента, выданный стендом.
-Демонстрационные токены в этом режиме не принимаются. Сервер вызывает только
-GET /profile и использует результат для баланса и правил диагностики. Ошибка
-стенда не подменяется имитатором. Модель остаётся mock, пока не настроена отдельно.
-Статус проверки токена получается до открытия NDJSON-потока.
-
-Проверка восьми учебных профилей без операций:
-
-```powershell
-python backend/scripts/verify_stand_readonly.py --all-eight --output ../Temp/stand-readonly-verification.json
-```
-
-Командные MOTIV_CLIENT_ID и MOTIV_CLIENT_SECRET задаются в локальном `.env`,
-исключённом из Git. Скрипт выполняет только POST /oauth/token и GET /profile.
-Он не читает SMS, не вызывает изменения услуг, платёжные методы, handoff или reset.
-Подробности преобразования полей и ограничения — [docs/stand-access.md](docs/stand-access.md).
-
-### Экран с живым стендом
-
-Клиент основан на ветке Аксёнова `codex/web-shell`, ревизия `12da7c8`.
-Локальная интеграция находится в отдельной ветке, исходная ветка не изменена.
-Нужен Node.js 20.19+ или 22.12+ и зависимости `npm ci` в `web/`.
-
-В первом терминале из корня:
-
-```powershell
-$env:BILLING_MODE='stand'
-python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8017
-```
-
-Во втором терминале из `web/`:
-
-```powershell
-$env:CHAT_API_TARGET='http://127.0.0.1:8017'
-npm run dev:stand
-```
-
-Откройте http://127.0.0.1:5173/. Выбор абонента 1–8 выполняет вход на стенд
-через локальный сервер разработки. Командные реквизиты читаются из корневого
-игнорируемого `.env` и не включаются в клиентскую сборку. Учебный пароль
-абонентов берётся из официального комплекта. Клиент хранит только access_token
-в памяти; смена абонента сбрасывает историю и отменяет незавершённый запрос.
-После перезагрузки выполняется новый вход. Нажатия оплаты и услуг отсутствуют.
-
-Это режим разработки для loopback. `dev:demo` остаётся отдельным имитатором.
-В обычной сборке токен приходит из приложения через `#token=...` (предпочтительно)
-или `?token=...`; после чтения он удаляется из адресной строки, в browser storage
-не сохраняется. Без токена отправка отключена.
-
-Проверки клиента: `npm test` и `npm run build` из `web/`.
-Браузерная приёмка — [docs/web-stand-verification.md](docs/web-stand-verification.md).
-
-Замеры времени и обработка отказов — [docs/latency-verification.md](docs/latency-verification.md).
-В режиме стенда сервер повторно использует HTTP-соединения, но каждый запрос
-проверяет свой токен и читает свежий профиль. Cookies, профили и токены не кэшируются.
+[Demo and acceptance criteria](docs/demo.md) · [GigaChat](docs/gigachat.md) · [Mobile testing](docs/mobile-entry-candidate.md) · [Presentation](docs/defense.md) · [Full setup guide](README.ru.md)
